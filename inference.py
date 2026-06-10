@@ -9,7 +9,7 @@ from PIL import Image
 
 os.environ['OPENCV_IO_ENABLE_OPENEXR'] = '1'
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
-os.environ["ATTN_BACKEND"] = "flash_attn_3"
+os.environ.setdefault("ATTN_BACKEND", "flash_attn")
 os.environ["FLEX_GEMM_AUTOTUNE_CACHE_PATH"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'autotune_cache.json')
 os.environ["FLEX_GEMM_AUTOTUNER_VERBOSE"] = '1'
 
@@ -163,6 +163,11 @@ def run_inference(
     extend_pixel: int = 0,
     image_resolution: int = 512,
     max_num_tokens: int = 49152,
+    decimation_target: int = 200000,
+    texture_size: int = 2048,
+    remesh: bool = True,
+    remesh_band: int = 1,
+    remesh_project: int = 0,
     model_path: str = MODEL_PATH,
 ):
     # Load models
@@ -192,6 +197,17 @@ def run_inference(
 
     # Run pipeline
     print("[Inference] Running 3D generation pipeline...")
+    print(
+        "[Inference] Config: "
+        f"seed={seed}, "
+        f"ss_steps={ss_sampling_steps}, ss_guidance={ss_guidance_strength}, "
+        f"shape_steps={shape_slat_sampling_steps}, shape_guidance={shape_slat_guidance_strength}, "
+        f"tex_steps={tex_slat_sampling_steps}, tex_guidance={tex_slat_guidance_strength}, "
+        f"mesh_scale={mesh_scale}, extend_pixel={extend_pixel}, image_resolution={image_resolution}, "
+        f"max_num_tokens={max_num_tokens}, decimation_target={decimation_target}, "
+        f"texture_size={texture_size}, remesh={remesh}, remesh_band={remesh_band}, "
+        f"remesh_project={remesh_project}"
+    )
     torch.manual_seed(seed)
 
     ss_sampler_override = {
@@ -229,8 +245,8 @@ def run_inference(
         vertices=mesh.vertices, faces=mesh.faces, attr_volume=mesh.attrs,
         coords=mesh.coords, attr_layout=pipeline.pbr_attr_layout,
         grid_size=res, aabb=[[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]],
-        decimation_target=200000, texture_size=2048,
-        remesh=True, remesh_band=1, remesh_project=0, use_tqdm=True,
+        decimation_target=decimation_target, texture_size=texture_size,
+        remesh=remesh, remesh_band=remesh_band, remesh_project=remesh_project, use_tqdm=True,
     )
 
     # Apply rotation
@@ -254,6 +270,27 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=str, default="./output.glb", help="Output GLB file path")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--model_path", type=str, default=MODEL_PATH, help="Model path or HuggingFace repo")
+    parser.add_argument("--ss-guidance-strength", type=float, default=7.5)
+    parser.add_argument("--ss-guidance-rescale", type=float, default=0.7)
+    parser.add_argument("--ss-sampling-steps", type=int, default=12)
+    parser.add_argument("--ss-rescale-t", type=float, default=5.0)
+    parser.add_argument("--shape-slat-guidance-strength", type=float, default=7.5)
+    parser.add_argument("--shape-slat-guidance-rescale", type=float, default=0.5)
+    parser.add_argument("--shape-slat-sampling-steps", type=int, default=12)
+    parser.add_argument("--shape-slat-rescale-t", type=float, default=3.0)
+    parser.add_argument("--tex-slat-guidance-strength", type=float, default=1.0)
+    parser.add_argument("--tex-slat-guidance-rescale", type=float, default=0.0)
+    parser.add_argument("--tex-slat-sampling-steps", type=int, default=12)
+    parser.add_argument("--tex-slat-rescale-t", type=float, default=3.0)
+    parser.add_argument("--mesh-scale", type=float, default=1.0)
+    parser.add_argument("--extend-pixel", type=int, default=0)
+    parser.add_argument("--image-resolution", type=int, default=512)
+    parser.add_argument("--max-num-tokens", type=int, default=49152)
+    parser.add_argument("--decimation-target", type=int, default=200000)
+    parser.add_argument("--texture-size", type=int, default=2048)
+    parser.add_argument("--remesh", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--remesh-band", type=int, default=1)
+    parser.add_argument("--remesh-project", type=int, default=0)
 
     args = parser.parse_args()
 
@@ -261,5 +298,26 @@ if __name__ == "__main__":
         image_path=args.image,
         output_path=args.output,
         seed=args.seed,
+        ss_guidance_strength=args.ss_guidance_strength,
+        ss_guidance_rescale=args.ss_guidance_rescale,
+        ss_sampling_steps=args.ss_sampling_steps,
+        ss_rescale_t=args.ss_rescale_t,
+        shape_slat_guidance_strength=args.shape_slat_guidance_strength,
+        shape_slat_guidance_rescale=args.shape_slat_guidance_rescale,
+        shape_slat_sampling_steps=args.shape_slat_sampling_steps,
+        shape_slat_rescale_t=args.shape_slat_rescale_t,
+        tex_slat_guidance_strength=args.tex_slat_guidance_strength,
+        tex_slat_guidance_rescale=args.tex_slat_guidance_rescale,
+        tex_slat_sampling_steps=args.tex_slat_sampling_steps,
+        tex_slat_rescale_t=args.tex_slat_rescale_t,
+        mesh_scale=args.mesh_scale,
+        extend_pixel=args.extend_pixel,
+        image_resolution=args.image_resolution,
+        max_num_tokens=args.max_num_tokens,
+        decimation_target=args.decimation_target,
+        texture_size=args.texture_size,
+        remesh=args.remesh,
+        remesh_band=args.remesh_band,
+        remesh_project=args.remesh_project,
         model_path=args.model_path,
     )
